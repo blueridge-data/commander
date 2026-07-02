@@ -1,0 +1,31 @@
+[Unit]
+Description=Host Control Power Helper
+After=systemd-journald.service
+Before=shutdown.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+RuntimeDirectory=host-control
+RuntimeDirectoryMode=0750
+ExecStart=/usr/local/bin/host-control-power -socket /run/host-control/power.sock -socket-group host-control -systemctl /usr/bin/systemctl
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=false
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/run/host-control
+RestrictAddressFamilies=AF_UNIX
+
+# This helper intentionally runs as root because only it performs the fixed
+# systemctl reboot/poweroff operation. Hardening that blocks systemctl from
+# talking to systemd is intentionally omitted. It has no TCP/UDP listener.
+# The socket should be accessible to root:host-control with mode 0660.
+#
+# This unit intentionally has no Requires=, PartOf=, or BindsTo= relationship
+# with mission application units.
+
+[Install]
+WantedBy=multi-user.target

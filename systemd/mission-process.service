@@ -1,0 +1,15 @@
+[Unit]
+Description=Example Mission Process
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/mission/bin/mission-process --config /etc/mission/config.json
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=mission-process
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,105 @@
+{
+  "http": {
+    "listen_address": "0.0.0.0:8080"
+  },
+  "logging": {
+    "recent_lines": 500,
+    "subscriber_buffer": 256,
+    "max_entry_bytes": 1048576,
+    "sources": [
+      {
+        "id": "mission",
+        "name": "Mission Process",
+        "systemd_unit": "mission-process.service",
+        "enabled": true
+      }
+    ]
+  },
+  "memory": {
+    "backend": "fake",
+    "devmem_path": "/dev/mem",
+    "max_dump_bytes": 4096,
+    "allowed_regions": [
+      {"id": "receiver_control", "name": "Receiver Control Registers", "start": "0x80000000", "length": "0x1000", "readable": true, "writable": true},
+      {"id": "receiver_data", "name": "Receiver Data Registers", "start": "0x80001000", "length": "0x1000", "readable": true, "writable": true},
+      {"id": "channel_0", "name": "Receiver Channel 0 Registers", "start": "0x82000000", "length": "0x1000", "readable": true, "writable": true},
+      {"id": "transmitter", "name": "Transmitter Registers", "start": "0x83000000", "length": "0x1000", "readable": true, "writable": true}
+    ]
+  },
+  "system_power": {
+    "enabled": false,
+    "helper_socket": "/run/host-control/power.sock",
+    "request_timeout": "3s"
+  },
+  "register_catalog": {
+    "schema_version": 1,
+    "defaults": {
+      "width_bits": 32,
+      "display": "hex"
+    },
+    "peripherals": [
+      {
+        "id": "receiver",
+        "name": "Receiver",
+        "description": "Receiver processing subsystem",
+        "regions": [
+          {
+            "id": "control",
+            "name": "Control Registers",
+            "base_address": "0x80000000",
+            "size": "0x00001000",
+            "registers": [
+              {"name": "STATUS", "offset": "0x0000", "description": "Receiver status"},
+              {"name": "CONTROL", "offset": "0x0004"},
+              {"name": "SAMPLE_COUNT", "offset": "0x0008", "width_bits": 64, "description": "Total number of processed samples"}
+            ]
+          },
+          {
+            "id": "data",
+            "name": "Data Registers",
+            "base_address": "0x80001000",
+            "size": "0x00001000",
+            "registers": [
+              {"name": "BUFFER_LEVEL", "offset": "0x0000"},
+              {"name": "DROPPED_FRAMES", "offset": "0x0004", "display": "decimal"}
+            ]
+          }
+        ],
+        "sub_peripherals": [
+          {
+            "id": "channel_0",
+            "name": "Channel 0",
+            "regions": [
+              {
+                "id": "channel_registers",
+                "name": "Channel Registers",
+                "base_address": "0x82000000",
+                "size": "0x00001000",
+                "registers": [
+                  {"name": "STATE", "offset": "0x0000"},
+                  {"name": "POWER_LEVEL", "offset": "0x0004"}
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "transmitter",
+        "name": "Transmitter",
+        "regions": [
+          {
+            "id": "control",
+            "name": "Control Registers",
+            "base_address": "0x83000000",
+            "size": "0x00001000",
+            "registers": [
+              {"name": "STATUS", "offset": "0x0000"},
+              {"name": "FRAME_COUNT", "offset": "0x0008", "width_bits": 64}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

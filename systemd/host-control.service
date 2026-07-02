@@ -1,0 +1,31 @@
+[Unit]
+Description=Host Control Web Interface
+After=systemd-journald.service network.target
+Wants=host-control-power.service
+
+[Service]
+Type=simple
+User=host-control
+Group=host-control
+WorkingDirectory=/var/lib/host-control
+ExecStart=/usr/local/bin/host-control -config /etc/host-control/config.json
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/host-control
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+# For /dev/mem deployments, the service user needs explicit OS permission for
+# the configured device path. Hardening may also need DevicePolicy/DeviceAllow
+# changes, and CapabilityBoundingSet may need site-specific adjustment.
+#
+# This unit intentionally has no Requires=, PartOf=, or BindsTo= relationship
+# with mission application units. Mission applications are supervised by
+# systemd independently.
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Host Control</title>
+  <link rel="stylesheet" href="/static/vendor/bootstrap/css/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/fallback.css">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="navbar navbar-expand border-bottom px-3">
+  <main class="container-fluid d-flex align-items-center gap-3">
+    <strong>Host Control</strong>
+    <span class="badge text-bg-secondary" id="journalState">journal: starting</span>
+    <span class="badge text-bg-info">memory: {{.Backend}}</span>
+    <span class="badge text-bg-warning" id="logState">logs: disconnected</span>
+    {{if .PowerEnabled}}
+    <div class="ms-auto d-flex gap-2 power-controls" aria-label="Host power controls">
+      <button class="btn btn-sm btn-outline-warning" id="rebootHost" type="button" data-power-action="reboot">Reboot</button>
+      <button class="btn btn-sm btn-danger" id="poweroffHost" type="button" data-power-action="poweroff">Shut Down</button>
+    </div>
+    {{end}}
+  </main>
+</header>
+<main class="container-fluid py-3">
+  <ul class="nav nav-tabs" role="tablist">
+    <li class="nav-item"><button class="nav-link active" data-tab="logs" type="button">Logs</button></li>
+    <li class="nav-item"><button class="nav-link" data-tab="memory" type="button">Memory</button></li>
+    <li class="nav-item"><button class="nav-link" data-tab="registers" type="button">Registers</button></li>
+  </ul>
+  <noscript><p class="alert alert-warning mt-3">JavaScript is disabled. API endpoints remain available, but the live interface requires JavaScript.</p></noscript>
+  <section id="logs" class="tab-panel active">
+    <div class="toolbar align-items-center">
+      <label class="form-label" for="logSource">Source</label>
+      <select class="form-select source-select" id="logSource"><option value="">All sources</option></select>
+      <button class="btn btn-sm btn-outline-primary" id="pauseLogs" type="button">Pause</button>
+      <button class="btn btn-sm btn-outline-secondary" id="clearLogs" type="button">Clear</button>
+    </div>
+    <div id="logOutput" class="log-pane" aria-live="polite"></div>
+  </section>
+  <section id="memory" class="tab-panel">
+    <form id="memoryForm" class="row g-2 align-items-end">
+      <div class="col-sm-4"><label class="form-label" for="memStart">Start address</label><input class="form-control" id="memStart" name="start" value="0x80000000"></div>
+      <div class="col-sm-4"><label class="form-label" for="memEnd">End address</label><input class="form-control" id="memEnd" name="end" value="0x8000003f"></div>
+      <div class="col-sm-2"><label class="form-label" for="memWidth">Width</label><select class="form-select" id="memWidth" name="width"><option>8</option><option>16</option><option selected>32</option><option>64</option></select></div>
+      <div class="col-sm-2 d-flex gap-2"><button class="btn btn-primary" type="submit">Read</button><button class="btn btn-outline-secondary" id="clearMemory" type="button">Clear</button><button class="btn btn-outline-secondary" id="copyMemory" type="button">Copy</button></div>
+    </form>
+    <p id="memoryStatus" class="status"></p>
+    <pre id="memoryOutput" class="dump-pane"></pre>
+  </section>
+  <section id="registers" class="tab-panel">
+    <div class="toolbar">
+      <button class="btn btn-sm btn-primary" id="refreshSelectedPeripheral" type="button">Refresh Selected</button>
+      <span id="registerStatus" class="status"></span>
+    </div>
+    <div class="register-layout">
+      <nav id="peripheralTree" class="peripheral-tree" aria-label="Peripheral tree"></nav>
+      <div id="registerCatalog" class="register-catalog"></div>
+    </div>
+  </section>
+</main>
+{{if .PowerEnabled}}
+<div class="modal fade" id="powerModal" tabindex="-1" aria-labelledby="powerModalTitle" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h1 class="modal-title fs-5" id="powerModalTitle">Confirm Host Power Action</h1>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p id="powerModalMessage"></p>
+        <p class="fw-semibold">All applications on this host will stop.</p>
+        <p id="powerModalError" class="text-danger" role="alert"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirmPowerAction">Confirm</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="powerFinal" class="power-final" hidden>
+  <div>
+    <h1 id="powerFinalTitle"></h1>
+    <p id="powerFinalMessage"></p>
+  </div>
+</div>
+{{end}}
+<script src="/static/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>
