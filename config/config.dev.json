@@ -27,7 +27,7 @@
     ]
   },
   "system_power": {
-    "enabled": false,
+    "enabled": true,
     "helper_socket": "/run/host-control/power.sock",
     "request_timeout": "3s"
   },

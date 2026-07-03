@@ -1,1 +1,166 @@
-.tab-panel{display:none;padding-top:1rem}.tab-panel.active{display:block}.toolbar{display:flex;gap:.5rem;margin:.75rem 0}.log-pane,.dump-pane{height:62vh;overflow:auto;background:#0e1116;color:#e6edf3;border-radius:6px;padding:.75rem;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.4}.log-row{display:grid;grid-template-columns:10rem 9rem 7rem 1fr;gap:.5rem;white-space:pre-wrap}.log-row.error,.log-row.critical,.log-row.alert,.log-row.emergency{color:#ffb4a9}.log-row.warning{color:#ffd38a}.log-row.notice,.log-row.informational{color:#d7fbe8}.log-row.debug{color:#c9d7ff}.source-select{max-width:18rem}.status{min-height:1.5rem}.status.error{color:#b00020}.status.ok{color:#146c43}.power-controls{margin-left:auto}.power-final{position:fixed;inset:0;z-index:2000;background:#111827;color:#fff;display:grid;place-items:center;text-align:center;padding:2rem}.register-layout{display:grid;grid-template-columns:minmax(14rem,22rem) 1fr;gap:1rem;align-items:start}.peripheral-tree{border:1px solid #d8dee4;border-radius:6px;background:#fff;padding:.5rem;max-height:68vh;overflow:auto}.peripheral-node{margin:.15rem 0}.peripheral-node button{width:100%;text-align:left}.peripheral-node .children{margin-left:1rem}.register-catalog{min-width:0}.region-panel{border:1px solid #d8dee4;border-radius:6px;background:#fff;margin-bottom:1rem;padding:.75rem}.region-header{display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:.5rem}.register-table code{white-space:nowrap}.read-error{color:#b00020}@media(max-width:800px){.register-layout{grid-template-columns:1fr}.peripheral-tree{max-height:none}.power-controls{margin-left:0}}
+.tab-panel {
+    display: none;
+    padding-top: 1rem;
+}
+
+.tab-panel.active {
+    display: block;
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin: .75rem 0;
+}
+
+.toolbar label.form-label {
+    margin-bottom: 0;
+    display: flex;
+    align-items: center;
+    height: 38px;
+}
+
+.log-pane,
+.dump-pane {
+    height: 62vh;
+    overflow: auto;
+    background: #0e1116;
+    color: #e6edf3;
+    border-radius: 6px;
+    padding: .75rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.log-row {
+    display: grid;
+    grid-template-columns: 10rem 9rem 7rem 1fr;
+    gap: .5rem;
+    white-space: pre-wrap;
+}
+
+.log-row.error,
+.log-row.critical,
+.log-row.alert,
+.log-row.emergency {
+    color: #ffb4a9;
+}
+
+.log-row.warning {
+    color: #ffd38a;
+}
+
+.log-row.notice,
+.log-row.informational {
+    color: #d7fbe8;
+}
+
+.log-row.debug {
+    color: #c9d7ff;
+}
+
+.source-select {
+    max-width: 18rem;
+}
+
+.status {
+    min-height: 1.5rem;
+}
+
+.status.error {
+    color: #b00020;
+}
+
+.status.ok {
+    color: #146c43;
+}
+
+.power-controls {
+    margin-left: auto;
+}
+
+.power-final {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: #111827;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    text-align: center;
+    padding: 2rem;
+}
+
+.register-layout {
+    display: grid;
+    grid-template-columns: minmax(14rem, 22rem) 1fr;
+    gap: 1rem;
+    align-items: start;
+}
+
+.peripheral-tree {
+    border: 1px solid #d8dee4;
+    border-radius: 6px;
+    background: #fff;
+    padding: .5rem;
+    max-height: 68vh;
+    overflow: auto;
+}
+
+.peripheral-node {
+    margin: .15rem 0;
+}
+
+.peripheral-node button {
+    width: 100%;
+    text-align: left;
+}
+
+.peripheral-node .children {
+    margin-left: 1rem;
+}
+
+.register-catalog {
+    min-width: 0;
+}
+
+.region-panel {
+    border: 1px solid #d8dee4;
+    border-radius: 6px;
+    background: #fff;
+    margin-bottom: 1rem;
+    padding: .75rem;
+}
+
+.region-header {
+    display: flex;
+    justify-content: space-between;
+    gap: .5rem;
+    align-items: center;
+    margin-bottom: .5rem;
+}
+
+.register-table code {
+    white-space: nowrap;
+}
+
+.read-error {
+    color: #b00020;
+}
+
+/* Responsive */
+@media (max-width: 800px) {
+    .register-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .peripheral-tree {
+        max-height: none;
+    }
+
+    .power-controls {
+        margin-left: 0;
+    }
+}
