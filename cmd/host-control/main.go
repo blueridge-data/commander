@@ -14,8 +14,7 @@ import (
 	"time"
 
 	"host-control/internal/config"
-	"host-control/internal/journal"
-	"host-control/internal/logstream"
+	"host-control/internal/logs"
 	"host-control/internal/memory"
 	"host-control/internal/power"
 	"host-control/internal/registers"
@@ -69,7 +68,7 @@ func run() error {
 		return err
 	}
 	sources := buildSources(cfg)
-	broker := logstream.NewBroker(cfg.Logging.RecentLines, cfg.Logging.SubscriberBuffer, sources)
+	logBuf := logs.NewBuffer(cfg.Logging.RecentLines, cfg.Logging.SubscriberBuffer, sources)
 	var powerController power.Controller
 	if cfg.SystemPower.Enabled {
 		timeout, err := cfg.SystemPower.Timeout()
@@ -85,7 +84,7 @@ func run() error {
 	app, err := webserver.New(webserver.Options{
 		AppContext:    appCtx,
 		Logger:        logger,
-		Logs:          broker,
+		Logs:          logBuf,
 		Memory:        mem,
 		Registers:     regSvc,
 		Power:         powerController,
@@ -98,14 +97,15 @@ func run() error {
 		return err
 	}
 
-	reader, err := buildJournalReader(journalReader, cfg, logger)
+	follower, err := newFollower(journalReader, cfg, logger)
 	if err != nil {
 		return err
 	}
-	supervisor := journal.NewSupervisor(reader, sources, func(entry journal.Entry) {
-		broker.Publish(entry)
-	}, logger)
-	supervisor.Start(appCtx)
+	followDone := make(chan struct{})
+	go func() {
+		defer close(followDone)
+		logs.Run(appCtx, follower, sources, logBuf.Publish, logs.RestartDelay, logger)
+	}()
 
 	srv := &http.Server{
 		Addr:    cfg.HTTP.ListenAddress,
@@ -132,18 +132,18 @@ func run() error {
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigCh)
-	return runLifecycle(sigCh, errCh, srv, broker, cancelApp, supervisor.Wait, logger)
+	return runLifecycle(sigCh, errCh, srv, logBuf, cancelApp, func() { <-followDone }, logger)
 }
 
-func runLifecycle(sigCh <-chan os.Signal, serverErr <-chan error, srv *http.Server, broker *logstream.Broker, cancelApp context.CancelFunc, waitBackground func(), logger *slog.Logger) error {
+func runLifecycle(sigCh <-chan os.Signal, serverErr <-chan error, srv *http.Server, logBuf *logs.Buffer, cancelApp context.CancelFunc, waitBackground func(), logger *slog.Logger) error {
 	select {
 	case sig := <-sigCh:
 		logger.Info("shutdown signal received", "signal", sig.String())
-		return shutdownApplication(sigCh, serverErr, srv, broker, cancelApp, waitBackground, logger)
+		return shutdownApplication(sigCh, serverErr, srv, logBuf, cancelApp, waitBackground, logger)
 	case err := <-serverErr:
 		if err != nil {
 			cancelApp()
-			broker.Close()
+			logBuf.Close()
 			waitBackground()
 			return err
 		}
@@ -151,7 +151,7 @@ func runLifecycle(sigCh <-chan os.Signal, serverErr <-chan error, srv *http.Serv
 	}
 }
 
-func shutdownApplication(sigCh <-chan os.Signal, serverErr <-chan error, srv *http.Server, broker *logstream.Broker, cancelApp context.CancelFunc, waitBackground func(), logger *slog.Logger) error {
+func shutdownApplication(sigCh <-chan os.Signal, serverErr <-chan error, srv *http.Server, logBuf *logs.Buffer, cancelApp context.CancelFunc, waitBackground func(), logger *slog.Logger) error {
 	forceCloseDone := make(chan struct{})
 	go func() {
 		select {
@@ -164,7 +164,7 @@ func shutdownApplication(sigCh <-chan os.Signal, serverErr <-chan error, srv *ht
 
 	logger.Info("stopping journal readers")
 	cancelApp()
-	broker.Close()
+	logBuf.Close()
 	logger.Info("stopping HTTP server")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
@@ -184,21 +184,21 @@ func shutdownApplication(sigCh <-chan os.Signal, serverErr <-chan error, srv *ht
 	return nil
 }
 
-func buildJournalReader(kind string, cfg config.Config, logger *slog.Logger) (journal.Reader, error) {
+func newFollower(kind string, cfg config.Config, logger *slog.Logger) (logs.Follower, error) {
 	switch kind {
 	case "journalctl":
-		return &journal.JournalctlReader{RecentLines: cfg.Logging.RecentLines, MaxEntryBytes: cfg.Logging.MaxEntryBytes, Logger: logger}, nil
+		return logs.Journalctl{RecentLines: cfg.Logging.RecentLines, MaxEntryBytes: cfg.Logging.MaxEntryBytes, Logger: logger}, nil
 	case "fake":
-		return journal.FakeReader{Interval: 250 * time.Millisecond}, nil
+		return logs.Fake{Interval: 250 * time.Millisecond}, nil
 	default:
 		return nil, fmt.Errorf("unknown journal reader %q", kind)
 	}
 }
 
-func buildSources(cfg config.Config) []logstream.Source {
-	out := make([]logstream.Source, 0, len(cfg.Logging.Sources))
+func buildSources(cfg config.Config) []logs.Source {
+	out := make([]logs.Source, 0, len(cfg.Logging.Sources))
 	for _, s := range cfg.Logging.Sources {
-		out = append(out, logstream.Source{ID: s.ID, Name: s.Name, SystemdUnit: s.SystemdUnit, Enabled: s.Enabled})
+		out = append(out, logs.Source{ID: s.ID, Name: s.Name, SystemdUnit: s.SystemdUnit, Enabled: s.Enabled})
 	}
 	return out
 }

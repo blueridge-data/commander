@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"host-control/internal/logstream"
+	"host-control/internal/logs"
 )
 
 func testLogger() *slog.Logger {
@@ -22,7 +22,7 @@ func TestRunLifecycleSignalShutdownReturnsNil(t *testing.T) {
 	sigCh := make(chan os.Signal, 1)
 	serverErr := make(chan error, 1)
 	doneWait := make(chan struct{})
-	broker := logstream.NewBroker(1, 1, nil)
+	logBuf := logs.NewBuffer(1, 1, nil)
 
 	go func() {
 		<-appCtx.Done()
@@ -32,7 +32,7 @@ func TestRunLifecycleSignalShutdownReturnsNil(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- runLifecycle(sigCh, serverErr, &http.Server{}, broker, cancelApp, func() {
+		errCh <- runLifecycle(sigCh, serverErr, &http.Server{}, logBuf, cancelApp, func() {
 			close(doneWait)
 		}, testLogger())
 	}()
@@ -59,10 +59,10 @@ func TestRunLifecycleUnexpectedServerFailureReturned(t *testing.T) {
 	sigCh := make(chan os.Signal)
 	serverErr := make(chan error, 1)
 	serverErr <- boom
-	broker := logstream.NewBroker(1, 1, nil)
+	logBuf := logs.NewBuffer(1, 1, nil)
 	waited := false
 
-	err := runLifecycle(sigCh, serverErr, &http.Server{}, broker, cancelApp, func() {
+	err := runLifecycle(sigCh, serverErr, &http.Server{}, logBuf, cancelApp, func() {
 		waited = true
 	}, testLogger())
 	if !errors.Is(err, boom) {

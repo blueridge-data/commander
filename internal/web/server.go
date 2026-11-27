@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"host-control/internal/logstream"
+	"host-control/internal/logs"
 	"host-control/internal/memory"
 	"host-control/internal/power"
 	"host-control/internal/registers"
@@ -28,7 +28,7 @@ type Server struct {
 	appCtx        context.Context
 	logger        *slog.Logger
 	templates     *template.Template
-	logs          *logstream.Broker
+	logBuf        *logs.Buffer
 	mem           memory.Accessor
 	regs          *registers.Service
 	power         power.Controller
@@ -42,7 +42,7 @@ type Server struct {
 type Options struct {
 	AppContext    context.Context
 	Logger        *slog.Logger
-	Logs          *logstream.Broker
+	Logs          *logs.Buffer
 	Memory        memory.Accessor
 	Registers     *registers.Service
 	Power         power.Controller
@@ -63,7 +63,7 @@ func New(opts Options) (*Server, error) {
 		appCtx:        opts.AppContext,
 		logger:        opts.Logger,
 		templates:     t,
-		logs:          opts.Logs,
+		logBuf:        opts.Logs,
 		mem:           opts.Memory,
 		regs:          opts.Registers,
 		power:         opts.Power,
@@ -138,7 +138,7 @@ func (s *Server) logSources(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.logs.Sources())
+	writeJSON(w, http.StatusOK, s.logBuf.Sources())
 }
 
 func (s *Server) logsRecent(w http.ResponseWriter, r *http.Request) {
@@ -146,7 +146,7 @@ func (s *Server) logsRecent(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w, http.MethodGet)
 		return
 	}
-	entries, err := s.logs.Recent(r.URL.Query().Get("source"))
+	entries, err := s.logBuf.Recent(r.URL.Query().Get("source"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "unknown_source", err.Error())
 		return
@@ -164,7 +164,7 @@ func (s *Server) logsStream(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "streaming_unsupported", "response flushing is not supported")
 		return
 	}
-	sub, err := s.logs.Subscribe(r.URL.Query().Get("source"))
+	sub, err := s.logBuf.Subscribe(r.URL.Query().Get("source"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "unknown_source", err.Error())
 		return
@@ -192,15 +192,17 @@ func (s *Server) logsStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			flusher.Flush()
-		case msg, ok := <-sub.C:
-			if !ok {
-				return
+		case <-sub.Ready:
+			for _, msg := range sub.Take() {
+				if s.appCtx.Err() != nil || r.Context().Err() != nil {
+					return
+				}
+				b, _ := json.Marshal(msg)
+				if _, err := fmt.Fprintf(w, "id: %d\nevent: log\ndata: %s\n\n", msg.ID, b); err != nil {
+					return
+				}
+				flusher.Flush()
 			}
-			b, _ := json.Marshal(msg)
-			if _, err := fmt.Fprintf(w, "id: %d\nevent: log\ndata: %s\n\n", msg.ID, b); err != nil {
-				return
-			}
-			flusher.Flush()
 		}
 	}
 }

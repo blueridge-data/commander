@@ -1,4 +1,4 @@
-package journal
+package logs
 
 import (
 	"context"
@@ -7,8 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"host-control/internal/logstream"
 )
 
 func testSource() Source {
@@ -41,15 +39,25 @@ func TestParseMissingAndInvalidFields(t *testing.T) {
 	}
 }
 
-func TestOversizedJournalEntry(t *testing.T) {
-	err := readEntries(context.Background(), strings.NewReader("123456789\n"), testSource(), 4, func(Entry) {})
-	if err == nil {
-		t.Fatal("oversized entry accepted")
+func TestReadJournalLineAndOversizedEntry(t *testing.T) {
+	var got []Entry
+	err := readJournal(strings.NewReader("{\"MESSAGE\":\"hi\"}\n\n"), testSource(), 1024, func(entry Entry) {
+		got = append(got, entry)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Message != "hi" || got[0].SourceID != "mission" {
+		t.Fatalf("got %+v", got)
+	}
+
+	err = readJournal(strings.NewReader("123456789\n"), testSource(), 4, func(Entry) {})
+	if err == nil || !strings.Contains(err.Error(), "exceeds maximum size") {
+		t.Fatalf("err=%v", err)
 	}
 }
 
-func TestReaderCancellation(t *testing.T) {
-	reader := FakeReader{Interval: time.Millisecond}
+func TestFakeFollowerStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var count atomic.Int64
 	go func() {
@@ -58,17 +66,17 @@ func TestReaderCancellation(t *testing.T) {
 		}
 		cancel()
 	}()
-	err := reader.Run(ctx, testSource(), func(Entry) { count.Add(1) })
+	err := Fake{Interval: time.Millisecond}.Follow(ctx, testSource(), func(Entry) { count.Add(1) })
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err=%v", err)
 	}
 }
 
-type failingReader struct {
+type failingFollower struct {
 	count atomic.Int64
 }
 
-func (f *failingReader) Run(ctx context.Context, source Source, publish func(Entry)) error {
+func (f *failingFollower) Follow(ctx context.Context, source Source, publish func(Entry)) error {
 	f.count.Add(1)
 	if f.count.Load() >= 2 {
 		<-ctx.Done()
@@ -77,24 +85,35 @@ func (f *failingReader) Run(ctx context.Context, source Source, publish func(Ent
 	return errors.New("temporary journalctl failure")
 }
 
-func TestSupervisorRestartBackoff(t *testing.T) {
-	fr := &failingReader{}
+func TestRunRestartsUntilCancel(t *testing.T) {
+	follower := &failingFollower{}
 	ctx, cancel := context.WithCancel(context.Background())
-	s := NewSupervisor(fr, []Source{testSource()}, func(Entry) {}, nil)
-	s.SetBackoff(time.Millisecond)
-	s.Start(ctx)
-	for i := 0; i < 100 && fr.count.Load() < 2; i++ {
-		time.Sleep(time.Millisecond)
+	go func() {
+		for i := 0; i < 100 && follower.count.Load() < 2; i++ {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+	Run(ctx, follower, []Source{testSource()}, func(Entry) {}, time.Millisecond, nil)
+	if follower.count.Load() < 2 {
+		t.Fatalf("follower was not restarted, count=%d", follower.count.Load())
 	}
-	cancel()
-	s.Wait()
-	if fr.count.Load() < 2 {
-		t.Fatalf("reader was not restarted, count=%d", fr.count.Load())
+}
+
+func TestRunSkipsDisabledSources(t *testing.T) {
+	follower := &failingFollower{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	disabled := testSource()
+	disabled.Enabled = false
+	Run(ctx, follower, []Source{disabled}, func(Entry) {}, time.Millisecond, nil)
+	if follower.count.Load() != 0 {
+		t.Fatalf("disabled source was followed: %d", follower.count.Load())
 	}
 }
 
 func TestPriorityLabel(t *testing.T) {
-	if logstream.PriorityLabel(3) != "error" || logstream.PriorityLabel(99) != "unknown" {
+	if PriorityLabel(3) != "error" || PriorityLabel(99) != "unknown" {
 		t.Fatal("bad priority labels")
 	}
 }

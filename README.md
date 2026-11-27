@@ -11,7 +11,7 @@ Mission applications are managed exclusively by systemd. Host Control never star
 The log architecture is:
 
 ```text
-Mission application -> stdout/stderr -> systemd -> journald -> read-only JournalReader in host-control -> bounded log broker -> SSE -> browser
+Mission application -> stdout/stderr -> systemd -> journald -> one journalctl follower per source -> bounded log buffer -> SSE -> browser
 ```
 
 Host Control may restart its own failed `journalctl` follower after a bounded delay. That is an interface logging failure recovery path, not a mission-process restart.
@@ -23,8 +23,7 @@ Host power controls, when explicitly enabled, affect the entire operating system
 - `cmd/host-control`: entrypoint, flags, graceful shutdown, HTTP server timeouts, journal reader startup.
 - `cmd/host-control-power`: minimal privileged Unix-socket helper for host reboot/poweroff.
 - `internal/config`: JSON defaults, decoding, and validation.
-- `internal/journal`: read-only `journalctl` reader, defensive journald JSON parsing, fake reader for development/tests.
-- `internal/logstream`: bounded source-aware ring buffer and non-blocking SSE subscriber queues. Slow subscribers drop their oldest queued entries.
+- `internal/logs`: journalctl and fake followers, journald JSON parsing, and the bounded log buffer. Each browser has a short queue; a slow browser drops its oldest lines.
 - `internal/memory`: allowlisted memory access, fake backend, Linux `/dev/mem` backend, parsing, validation, and hexdump formatting.
 - `internal/power`: Unix-socket power client, helper protocol, and fixed systemctl executor.
 - `internal/registers`: read-only register catalog resolver and value reader.
@@ -337,4 +336,4 @@ Tests use fake memory, fake journal readers, and `httptest`; they do not require
 
 Current limitations: no authentication by design, no audit log, no UIO/device-driver backend, no WebSocket transport, and no persistent log store inside the UI.
 
-Extension points are isolated: add UIO or a device driver by implementing `memory.Accessor`, add journald status reporting in `internal/journal`, add WebSockets beside SSE, and add audit logging in HTTP middleware or the register service.
+Extension points are isolated: add UIO or a device driver by implementing `memory.Accessor`, add journald status reporting in `internal/logs`, add WebSockets beside SSE, and add audit logging in HTTP middleware or the register service.

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"host-control/internal/logstream"
+	"host-control/internal/logs"
 	"host-control/internal/memory"
 	"host-control/internal/power"
 	"host-control/internal/registers"
@@ -46,7 +46,7 @@ func testServerWithOptions(t *testing.T, appCtx context.Context, powerEnabled bo
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := logstream.NewBroker(10, 2, []logstream.Source{{ID: "mission", Name: "Mission", SystemdUnit: "mission.service", Enabled: true}})
+	b := logs.NewBuffer(10, 2, []logs.Source{{ID: "mission", Name: "Mission", SystemdUnit: "mission.service", Enabled: true}})
 	s, err := New(Options{AppContext: appCtx, Logs: b, Memory: mem, Registers: regSvc, Power: powerController, PowerEnabled: powerEnabled, Regions: regions, MaxDump: 64, MemoryBackend: "fake"})
 	if err != nil {
 		t.Fatal(err)
@@ -259,7 +259,7 @@ func TestSSEHeadersAndStreaming(t *testing.T) {
 		close(done)
 	}()
 	time.Sleep(20 * time.Millisecond)
-	s.logs.Publish(logstream.Entry{SourceID: "mission", SourceName: "Mission", Unit: "mission.service", Timestamp: time.Unix(1, 0), Priority: 6, Message: "hello"})
+	s.logBuf.Publish(logs.Entry{SourceID: "mission", SourceName: "Mission", Unit: "mission.service", Timestamp: time.Unix(1, 0), Priority: 6, Message: "hello"})
 	time.Sleep(20 * time.Millisecond)
 	cancel()
 	<-done
@@ -308,7 +308,7 @@ func TestHTTPShutdownCompletesWithActiveSSE(t *testing.T) {
 	defer resp.Body.Close()
 
 	cancelApp()
-	s.logs.Close()
+	s.logBuf.Close()
 	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), time.Second)
 	defer cancelShutdown()
 	if err := ts.Config.Shutdown(shutdownCtx); err != nil {

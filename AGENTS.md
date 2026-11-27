@@ -38,7 +38,7 @@ It must not:
 Mission applications are managed only by systemd. Host Control reads their logs from journald:
 
 ```text
-Mission app -> stdout/stderr -> systemd -> journald -> host-control journal reader -> log broker -> SSE -> browser
+Mission app -> stdout/stderr -> systemd -> journald -> one journalctl follower per source -> log buffer -> SSE -> browser
 ```
 
 ### Registers
@@ -95,8 +95,7 @@ It must never accept arbitrary executable names, args, unit names, shell command
 cmd/host-control/              Web application entrypoint
 cmd/host-control-power/        Privileged Unix-socket power helper
 internal/config/               JSON config loading and validation
-internal/journal/              Read-only journalctl reader and supervisor
-internal/logstream/            Bounded source-aware log broker and SSE subscriptions
+internal/logs/                 Journal followers and bounded log buffer
 internal/memory/               Fake and /dev/mem memory access backends
 internal/power/                Power helper protocol, Unix client, fixed executor
 internal/registers/            Read-only register catalog resolver and reader
@@ -119,7 +118,7 @@ Responsibilities:
 - Load and validate configuration
 - Build memory backend
 - Resolve register catalog
-- Start journald reader supervisor
+- Start one journal follower per enabled log source
 - Start HTTP server
 - Gracefully shut down on SIGINT/SIGTERM
 - Talk to `host-control-power` over a Unix socket when power controls are enabled
@@ -162,9 +161,11 @@ Power controls are disabled by default:
 }
 ```
 
-### `internal/journal`
+### `internal/logs`
 
-Production reader runs:
+One package owns journal following and the in-memory log buffer.
+
+Production follower runs:
 
 ```text
 journalctl --unit=<configured-unit> --lines=<n> --follow --output=json --no-pager
@@ -177,24 +178,15 @@ Rules:
 - No shell
 - No `sudo`
 - No `systemctl`
-- One reader per enabled configured source
-- Restart only failed `journalctl` followers after bounded delay
-- Stop retry loop on context cancellation
-- Distinguish expected cancellation from real reader failure
-
-### `internal/logstream`
-
-Bounded in-memory broker for normalized log entries.
-
-Important behavior:
-
-- Maintains bounded recent history
-- Assigns monotonic event IDs
-- Supports source filters
-- Per-subscriber bounded queues
-- Slow subscribers drop oldest queued entries
-- `Close()` is idempotent and wakes subscribers
-- Avoid send-on-closed-channel races by using a broker `Done` signal rather than closing subscriber channels during publish fanout
+- One follower per enabled configured source
+- Restart only failed followers after `RestartDelay`
+- Stop the retry loop on context cancellation
+- Distinguish expected cancellation from a real follower failure
+- Keep a fixed history of recent lines and a short per-browser queue
+- Assign monotonic event IDs and support source filters
+- Slow browsers drop their oldest queued lines
+- `Close()` is idempotent and wakes subscribers by closing `Done`
+- Do not close per-browser queues; they are slices, so publish cannot race with cleanup
 
 ### `internal/memory`
 
@@ -447,9 +439,9 @@ Current shutdown sequence:
 
 1. Receive SIGINT/SIGTERM
 2. Cancel app root context
-3. Close log broker
-4. SSE handlers exit via app context or broker done signal
-5. journal supervisor exits and does not restart readers
+3. Close the log buffer
+4. SSE handlers exit via app context or the buffer `Done` signal
+5. journal followers exit and are not restarted
 6. `http.Server.Shutdown` runs with a fresh timeout context
 7. fallback `server.Close()` if graceful shutdown times out
 8. wait for background goroutines
@@ -558,7 +550,7 @@ Recent major changes made in this thread:
 
 1. Removed process-management ownership from the web app.
 2. Replaced process stdout/stderr capture with read-only journald ingestion.
-3. Added source-aware log broker and SSE filtering.
+3. Added source-aware log buffer and SSE filtering. `internal/journal` and `internal/logstream` are now `internal/logs`.
 4. Fixed graceful shutdown for active SSE clients and journal readers.
 5. Replaced register control with read-only register catalog.
 6. Added versioned `register_catalog` JSON and schema.
